@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Sperling (1960) Class Demo</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #f5f5f5;
+    }
+    h1 {
+      text-align: center;
+      margin-top: 10px;
+    }
+    #controls {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      padding: 10px 20px;
+      background: #ffffff;
+      border-bottom: 1px solid #ccc;
+    }
+    .control-group {
+      font-size: 14px;
+    }
+    .control-group label {
+      display: block;
+    }
+    #dashboard {
+      display: flex;
+      gap: 10px;
+      padding: 10px;
+    }
+    .panel {
+      flex: 1;
+      background: #ffffff;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      padding: 10px;
+      box-sizing: border-box;
+    }
+    .panel h2 {
+      margin-top: 0;
+      font-size: 18px;
+    }
+    .display {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 160px;
+      border: 1px solid #ddd;
+      margin-bottom: 10px;
+      font-size: 28px;
+      letter-spacing: 8px;
+    }
+    .row {
+      display: block;
+      text-align: center;
+      line-height: 1.5;
+    }
+    .button-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    textarea {
+      width: 100%;
+      height: 60px;
+      box-sizing: border-box;
+    }
+    .slider-group {
+      margin-top: 10px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Sperling (1960) Iconic Memory Demo</h1>
+
+  <!-- Global controls -->
+  <div id="controls">
+    <div class="control-group">
+      <label>Array size (rows × columns)</label>
+      <select id="arraySize">
+        <option value="3x3">3 × 3</option>
+        <option value="3x4" selected>3 × 4</option>
+        <option value="4x4">4 × 4</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label for="exposure">Letter exposure (ms)</label>
+      <input type="range" id="exposure" min="20" max="200" step="10" value="50">
+      <span id="exposureValue">50 ms</span>
+    </div>
+  </div>
+
+  <div id="dashboard">
+    <!-- CONDITION 1: WHOLE REPORT -->
+    <div class="panel" id="cond1">
+      <h2>Condition 1: Whole report</h2>
+      <p>Array of letters flashes briefly, then disappears. Students report as many letters as they can. [web:4][web:8]</p>
+      <div class="display" id="display1">Press “Start Trial”</div>
+      <div class="button-row">
+        <button id="startCond1">Start Trial</button>
+      </div>
+      <label>Type all letters you remember (row by row):</label>
+      <textarea id="response1"></textarea>
+    </div>
+
+    <!-- CONDITION 2: PARTIAL REPORT WITH TONE -->
+    <div class="panel" id="cond2">
+      <h2>Condition 2: Partial report with tone cue</h2>
+      <p>Array flashes briefly, then a tone cues which row to report (high = top, medium = middle, low = bottom). [web:4][web:8]</p>
+      <div class="display" id="display2">Press “Start Trial”</div>
+      <div class="button-row">
+        <button id="startCond2">Start Trial</button>
+        <button id="playHigh">High tone (top row)</button>
+        <button id="playMid">Mid tone (middle row)</button>
+        <button id="playLow">Low tone (bottom row)</button>
+      </div>
+      <label>Type letters from the cued row only:</label>
+      <textarea id="response2"></textarea>
+
+      <!-- Adjustable tone delay control -->
+      <div class="slider-group">
+        <label for="toneDelay">
+          Tone delay after array offset (ms): 
+          <span id="toneDelayValue">0 ms</span>
+        </label>
+        <input type="range" id="toneDelay" min="0" max="1000" step="50" value="0">
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Utility: random letter array
+    function generateLetterArray(rows, cols) {
+      const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      const array = [];
+      for (let r = 0; r < rows; r++) {
+        const row = [];
+        for (let c = 0; c < cols; c++) {
+          const ch = letters[Math.floor(Math.random() * letters.length)];
+          row.push(ch);
+        }
+        array.push(row);
+      }
+      return array;
+    }
+
+    function arrayToLines(array) {
+      return array.map(row => row.join(" ")).join("\n");
+    }
+
+    // Parse array size
+    function getArraySize() {
+      const value = document.getElementById("arraySize").value;
+      const parts = value.split("x");
+      return { rows: parseInt(parts[0]), cols: parseInt(parts[1]) };
+    }
+
+    // Global references
+    const exposureSlider = document.getElementById("exposure");
+    const exposureValue = document.getElementById("exposureValue");
+    const toneDelaySlider = document.getElementById("toneDelay");
+    const toneDelayValue = document.getElementById("toneDelayValue");
+
+    exposureSlider.addEventListener("input", () => {
+      exposureValue.textContent = exposureSlider.value + " ms";
+    });
+
+    toneDelaySlider.addEventListener("input", () => {
+      toneDelayValue.textContent = toneDelaySlider.value + " ms";
+    });
+
+    // Audio: simple tones via Web Audio API
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playTone(frequency, durationMs) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.frequency.value = frequency;
+      osc.type = "sine";
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      const now = audioCtx.currentTime;
+      gain.gain.setValueAtTime(0.2, now);
+      osc.start(now);
+      osc.stop(now + durationMs / 1000);
+    }
+
+    function playHighTone() {
+      playTone(1000, 200); // high
+    }
+    function playMidTone() {
+      playTone(600, 200);  // mid
+    }
+    function playLowTone() {
+      playTone(300, 200);  // low
+    }
+
+    // Condition 1 logic
+    const display1 = document.getElementById("display1");
+    const startCond1 = document.getElementById("startCond1");
+    const response1 = document.getElementById("response1");
+
+    startCond1.addEventListener("click", () => {
+      const { rows, cols } = getArraySize();
+      const array = generateLetterArray(rows, cols);
+      const text = arrayToLines(array);
+      response1.value = "";
+      display1.textContent = "";
+      display1.innerHTML = "<span class='row'>" + text.replace(/\n/g, "</span><br><span class='row'>") + "</span>";
+      const duration = parseInt(exposureSlider.value);
+
+      setTimeout(() => {
+        display1.textContent = ""; // clear array
+      }, duration);
+    });
+
+    // Condition 2 logic
+    const display2 = document.getElementById("display2");
+    const startCond2 = document.getElementById("startCond2");
+    const response2 = document.getElementById("response2");
+    const playHigh = document.getElementById("playHigh");
+    const playMid = document.getElementById("playMid");
+    const playLow = document.getElementById("playLow");
+
+    let lastArrayCond2 = null; // store for reference if you want scoring later
+
+    startCond2.addEventListener("click", () => {
+      const { rows, cols } = getArraySize();
+      const array = generateLetterArray(rows, cols);
+      lastArrayCond2 = array;
+      const text = arrayToLines(array);
+      response2.value = "";
+      display2.textContent = "";
+      display2.innerHTML = "<span class='row'>" + text.replace(/\n/g, "</span><br><span class='row'>") + "</span>";
+      const duration = parseInt(exposureSlider.value);
+      const toneDelay = parseInt(toneDelaySlider.value);
+
+      // Clear display after exposure
+      setTimeout(() => {
+        display2.textContent = "";
+        // Optionally auto-play a random tone after the delay
+        setTimeout(() => {
+          const r = Math.random();
+          if (r < 0.33) {
+            playHighTone();
+          } else if (r < 0.66) {
+            playMidTone();
+          } else {
+            playLowTone();
+          }
+        }, toneDelay);
+      }, duration);
+    });
+
+    // Manual tone buttons
+    playHigh.addEventListener("click", () => playHighTone());
+    playMid.addEventListener("click", () => playMidTone());
+    playLow.addEventListener("click", () => playLowTone());
+  </script>
+</body>
+</html>
